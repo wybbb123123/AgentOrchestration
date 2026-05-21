@@ -5,6 +5,9 @@ import json
 from typing import Any, Dict, Optional
 
 
+MAX_CONFIG_FILE_SIZE_BYTES = 1024 * 1024
+
+
 class Config:
     def __init__(self, config_path: Optional[str] = None):
         self._data: Dict[str, Any] = {}
@@ -13,6 +16,12 @@ class Config:
         self._load_env_overrides()
 
     def load(self, path: str) -> None:
+        size = os.path.getsize(path)
+        if size > MAX_CONFIG_FILE_SIZE_BYTES:
+            raise ValueError(
+                f"Config file exceeds maximum size of {MAX_CONFIG_FILE_SIZE_BYTES} bytes"
+            )
+
         with open(path) as f:
             self._data = json.load(f)
 

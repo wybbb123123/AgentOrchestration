@@ -1,4 +1,5 @@
 import pytest
+import src.common.config as config_module
 from src.common.config import Config
 
 
@@ -9,6 +10,14 @@ class TestConfig:
         config = Config(str(config_file))
         assert config.get("app.name") == "test"
         assert config.get("app.port") == 8080
+
+    def test_load_rejects_oversized_config_before_parsing(self, tmp_path, monkeypatch):
+        config_file = tmp_path / "large-config.json"
+        config_file.write_text('{"app": {"name": "test"}, "padding": "' + ("x" * 32) + '"}')
+        monkeypatch.setattr(config_module, "MAX_CONFIG_FILE_SIZE_BYTES", 16)
+
+        with pytest.raises(ValueError, match="Config file exceeds maximum size of 16 bytes"):
+            Config(str(config_file))
 
     def test_default_value(self):
         config = Config()
