@@ -7,6 +7,22 @@ from src.common.config import Config
 from src.common.logging import configure_logging
 
 
+MAX_LOG_TAIL_LINES = 1000
+
+
+def log_tail(value: str) -> int:
+    try:
+        tail = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("tail must be an integer") from exc
+
+    if tail < 1:
+        raise argparse.ArgumentTypeError("tail must be at least 1")
+    if tail > MAX_LOG_TAIL_LINES:
+        raise argparse.ArgumentTypeError(f"tail must be at most {MAX_LOG_TAIL_LINES}")
+    return tail
+
+
 def cli():
     parser = argparse.ArgumentParser(description="Agent Orchestrator CLI")
     parser.add_argument("--config", "-c", help="Path to config file")
@@ -25,7 +41,13 @@ def cli():
 
     logs_parser = subparsers.add_parser("logs", help="View agent logs")
     logs_parser.add_argument("agent_id", help="Agent ID")
-    logs_parser.add_argument("--tail", "-t", type=int, default=50, help="Number of lines")
+    logs_parser.add_argument(
+        "--tail",
+        "-t",
+        type=log_tail,
+        default=50,
+        help=f"Number of lines, max {MAX_LOG_TAIL_LINES}",
+    )
 
     args = parser.parse_args()
 
@@ -41,7 +63,7 @@ def cli():
     elif args.command == "status":
         print("Checking agent status...")
     elif args.command == "logs":
-        print(f"Fetching logs for agent: {args.agent_id}")
+        print(f"Fetching last {args.tail} log lines for agent: {args.agent_id}")
     else:
         parser.print_help()
         sys.exit(1)
