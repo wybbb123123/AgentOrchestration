@@ -9,6 +9,8 @@ from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 
+RESERVED_CHILD_ENV_KEYS = frozenset({"AO_AGENT_ID"})
+
 
 class RuntimeState(Enum):
     STOPPED = "stopped"
@@ -27,6 +29,12 @@ class AgentRuntime:
         if agent_id in self._processes and self._processes[agent_id].poll() is None:
             logger.warning(f"Agent {agent_id} is already running")
             return False
+
+        if env:
+            reserved_overrides = RESERVED_CHILD_ENV_KEYS.intersection(env)
+            if reserved_overrides:
+                keys = ", ".join(sorted(reserved_overrides))
+                raise ValueError(f"Reserved child environment keys cannot be overridden: {keys}")
 
         self._states[agent_id] = RuntimeState.STARTING
         process_env = os.environ.copy()
