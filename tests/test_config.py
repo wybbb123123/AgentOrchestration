@@ -1,5 +1,6 @@
 import pytest
 from src.common.config import Config
+from src.common.errors import ConfigurationError
 
 
 class TestConfig:
@@ -31,6 +32,20 @@ class TestConfig:
         data = config.to_dict()
         assert data["key1"] == "value1"
         assert data["key2"] == "value2"
+
+    def test_failed_reload_keeps_existing_config(self, tmp_path):
+        valid_config = tmp_path / "valid.json"
+        valid_config.write_text('{"app": {"name": "stable", "port": 8080}}')
+        invalid_config = tmp_path / "invalid.json"
+        invalid_config.write_text('["not", "an", "object"]')
+
+        config = Config(str(valid_config))
+
+        with pytest.raises(ConfigurationError):
+            config.load(str(invalid_config))
+
+        assert config.get("app.name") == "stable"
+        assert config.get("app.port") == 8080
 
 # 2019-02-01T18:58:35 update
 
