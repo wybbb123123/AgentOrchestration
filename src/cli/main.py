@@ -7,8 +7,21 @@ from src.common.config import Config
 from src.common.logging import configure_logging
 
 
+class StderrArgumentParser(argparse.ArgumentParser):
+    def print_help(self, file=None):
+        super().print_help(file or sys.stderr)
+
+
+def _write_data(message: str) -> None:
+    print(message)
+
+
+def _write_error(message: str) -> None:
+    print(message, file=sys.stderr)
+
+
 def cli():
-    parser = argparse.ArgumentParser(description="Agent Orchestrator CLI")
+    parser = StderrArgumentParser(description="Agent Orchestrator CLI")
     parser.add_argument("--config", "-c", help="Path to config file")
     parser.add_argument("--verbose", "-v", action="store_true", help="Enable verbose output")
 
@@ -35,14 +48,15 @@ def cli():
         configure_logging("INFO")
 
     if args.command == "init":
-        print(f"Initializing project: {args.name}")
+        _write_data(f"Initializing project: {args.name}")
     elif args.command == "deploy":
-        print(f"Deploying agent from manifest: {args.manifest}")
+        _write_data(f"Deploying agent from manifest: {args.manifest}")
     elif args.command == "status":
-        print("Checking agent status...")
+        _write_data("Checking agent status...")
     elif args.command == "logs":
-        print(f"Fetching logs for agent: {args.agent_id}")
+        _write_data(f"Fetching logs for agent: {args.agent_id}")
     else:
+        _write_error("error: command is required")
         parser.print_help()
         sys.exit(1)
 
