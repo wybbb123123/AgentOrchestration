@@ -32,6 +32,17 @@ class TestConfig:
         assert data["key1"] == "value1"
         assert data["key2"] == "value2"
 
+    def test_scoped_env_override(self, monkeypatch):
+        monkeypatch.setenv("AO_CONFIG_APP_PORT", "9090")
+        config = Config()
+        assert config.get("app.port") == "9090"
+
+    def test_runtime_ao_env_is_not_imported(self, monkeypatch):
+        monkeypatch.setenv("AO_AGENT_ID", "agent-123")
+        config = Config()
+        assert config.get("agent.id") is None
+        assert "agent" not in config.to_dict()
+
 # 2019-02-01T18:58:35 update
 
 # 2019-07-31T13:45:15 update

@@ -6,6 +6,8 @@ from typing import Any, Dict, Optional
 
 
 class Config:
+    ENV_OVERRIDE_PREFIX = "AO_CONFIG_"
+
     def __init__(self, config_path: Optional[str] = None):
         self._data: Dict[str, Any] = {}
         if config_path:
@@ -17,7 +19,7 @@ class Config:
             self._data = json.load(f)
 
     def _load_env_overrides(self) -> None:
-        prefix = "AO_"
+        prefix = self.ENV_OVERRIDE_PREFIX
         for key, value in os.environ.items():
             if key.startswith(prefix):
                 config_key = key[len(prefix):].lower().replace("_", ".")
