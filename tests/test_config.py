@@ -10,6 +10,18 @@ class TestConfig:
         assert config.get("app.name") == "test"
         assert config.get("app.port") == 8080
 
+    def test_env_override_case_collisions_are_rejected(self, monkeypatch):
+        monkeypatch.setenv("AO_APP_PORT", "8080")
+        monkeypatch.setenv("AO_app_port", "9090")
+
+        with pytest.raises(ValueError) as exc_info:
+            Config()
+
+        message = str(exc_info.value)
+        assert "Environment override collision for app.port" in message
+        assert "AO_APP_PORT" in message
+        assert "AO_app_port" in message
+
     def test_default_value(self):
         config = Config()
         assert config.get("nonexistent.key", "default") == "default"
