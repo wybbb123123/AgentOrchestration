@@ -1,7 +1,8 @@
 """Workflow Manager — Defines and executes multi-step agent workflows."""
 
+from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Union
 from uuid import uuid4
 
 
@@ -13,8 +14,48 @@ class StepStatus(Enum):
     SKIPPED = "skipped"
 
 
+class WorkflowPolicyError(ValueError):
+    """Raised when workflow policy validation blocks registration or dispatch."""
+
+
+@dataclass(frozen=True)
+class WorkflowAuditRecord:
+    event: str
+    workflow_id: str
+    step_id: str
+    decision: str
+    reason: str
+
+
+class ArtifactRetentionPolicy:
+    def __init__(
+        self,
+        retention_days: int,
+        cleanup_schedule: str,
+        required: bool = True,
+    ):
+        self.retention_days = retention_days
+        self.cleanup_schedule = cleanup_schedule
+        self.required = required
+
+    @classmethod
+    def from_dict(cls, policy: Dict[str, Any]) -> "ArtifactRetentionPolicy":
+        return cls(
+            retention_days=policy.get("retention_days"),
+            cleanup_schedule=policy.get("cleanup_schedule", ""),
+            required=policy.get("required", True),
+        )
+
+
 class WorkflowStep:
-    def __init__(self, name: str, handler: Callable, retries: int = 0, timeout: int = 300):
+    def __init__(
+        self,
+        name: str,
+        handler: Callable,
+        retries: int = 0,
+        timeout: int = 300,
+        artifact_policy: Optional[Union[ArtifactRetentionPolicy, Dict[str, Any]]] = None,
+    ):
         self.id = str(uuid4())
         self.name = name
         self.handler = handler
@@ -23,6 +64,17 @@ class WorkflowStep:
         self.status = StepStatus.PENDING
         self.result: Any = None
         self.error: Optional[str] = None
+        self.artifact_policy = self._coerce_artifact_policy(artifact_policy)
+
+    def _coerce_artifact_policy(
+        self,
+        policy: Optional[Union[ArtifactRetentionPolicy, Dict[str, Any]]],
+    ) -> Optional[ArtifactRetentionPolicy]:
+        if policy is None or isinstance(policy, ArtifactRetentionPolicy):
+            return policy
+        if isinstance(policy, dict):
+            return ArtifactRetentionPolicy.from_dict(policy)
+        raise TypeError("artifact_policy must be ArtifactRetentionPolicy, dict, or None")
 
 
 class Workflow:
@@ -33,14 +85,52 @@ class Workflow:
         self.steps: List[WorkflowStep] = []
         self._step_map: Dict[str, WorkflowStep] = {}
         self.status = StepStatus.PENDING
+        self.audit_records: List[WorkflowAuditRecord] = []
 
     def add_step(self, step: WorkflowStep) -> "Workflow":
+        self._validate_artifact_policy(step, event="registration")
         self.steps.append(step)
         self._step_map[step.id] = step
         return self
 
     def get_step(self, step_id: str) -> Optional[WorkflowStep]:
         return self._step_map.get(step_id)
+
+    def _validate_artifact_policy(self, step: WorkflowStep, event: str) -> None:
+        policy = step.artifact_policy
+        if policy is None:
+            return
+
+        if not isinstance(policy.retention_days, int) or policy.retention_days <= 0:
+            self._reject_policy(
+                step,
+                event,
+                "artifact retention_days must be a positive integer",
+            )
+        if policy.required and not policy.cleanup_schedule:
+            self._reject_policy(
+                step,
+                event,
+                "artifact cleanup_schedule is required",
+            )
+        if policy.cleanup_schedule and not policy.cleanup_schedule.startswith(("rate:", "cron:")):
+            self._reject_policy(
+                step,
+                event,
+                "artifact cleanup_schedule must start with rate: or cron:",
+            )
+
+    def _reject_policy(self, step: WorkflowStep, event: str, reason: str) -> None:
+        self.audit_records.append(
+            WorkflowAuditRecord(
+                event=event,
+                workflow_id=self.id,
+                step_id=step.id,
+                decision="rejected",
+                reason=reason,
+            )
+        )
+        raise WorkflowPolicyError(reason)
 
 
 class WorkflowManager:
@@ -65,6 +155,13 @@ class WorkflowManager:
         workflow = self._workflows.get(workflow_id)
         if not workflow:
             return False
+
+        for step in workflow.steps:
+            try:
+                workflow._validate_artifact_policy(step, event="pre_dispatch")
+            except WorkflowPolicyError:
+                workflow.status = StepStatus.FAILED
+                return False
 
         workflow.status = StepStatus.RUNNING
         for step in workflow.steps:
