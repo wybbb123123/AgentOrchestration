@@ -1,12 +1,28 @@
 """API route definitions."""
 
 from fastapi import APIRouter, HTTPException, Depends
+from pydantic import BaseModel
 from typing import List, Dict, Optional
 
 from src.agent import AgentRegistry, AgentStatus
+from src.api.webhooks import WebhookRegistry, WebhookValidationError
 
 router = APIRouter()
 registry = AgentRegistry()
+webhook_registry = WebhookRegistry()
+
+
+class WebhookRegistrationRequest(BaseModel):
+    event: str
+    callback_url: str
+    workspace_id: str = "default"
+
+
+class WebhookDeliveryRequest(BaseModel):
+    event: str
+    payload: Dict
+    workspace_id: str = "default"
+    delivery_id: Optional[str] = None
 
 
 @router.get("/agents")
@@ -53,6 +69,33 @@ async def stop_agent(agent_id: str):
 @router.get("/agents/count")
 async def agent_count():
     return {"count": registry.count()}
+
+
+@router.post("/webhooks", status_code=201)
+async def register_webhook(payload: WebhookRegistrationRequest):
+    try:
+        subscription = webhook_registry.register(
+            payload.event,
+            payload.callback_url,
+            workspace_id=payload.workspace_id,
+        )
+    except WebhookValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"webhook": subscription, "status": "registered"}
+
+
+@router.post("/webhooks/deliver")
+async def deliver_webhook(payload: WebhookDeliveryRequest):
+    try:
+        deliveries = webhook_registry.deliver(
+            payload.event,
+            payload.payload,
+            workspace_id=payload.workspace_id,
+            delivery_id=payload.delivery_id,
+        )
+    except WebhookValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"deliveries": deliveries, "status": "queued"}
 
 # 2019-03-18T11:10:18 update
 
