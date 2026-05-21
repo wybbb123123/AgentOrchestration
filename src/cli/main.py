@@ -7,6 +7,34 @@ from src.common.config import Config
 from src.common.logging import configure_logging
 
 
+def _deploy_agent(manifest: str) -> None:
+    print(f"Deploying agent from manifest: {manifest}")
+
+
+def _handle_init(args) -> int:
+    print(f"Initializing project: {args.name}")
+    return 0
+
+
+def _handle_deploy(args) -> int:
+    try:
+        _deploy_agent(args.manifest)
+    except Exception as exc:
+        print(f"Deploy failed: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _handle_status(args) -> int:
+    print("Checking agent status...")
+    return 0
+
+
+def _handle_logs(args) -> int:
+    print(f"Fetching logs for agent: {args.agent_id}")
+    return 0
+
+
 def cli():
     parser = argparse.ArgumentParser(description="Agent Orchestrator CLI")
     parser.add_argument("--config", "-c", help="Path to config file")
@@ -35,16 +63,19 @@ def cli():
         configure_logging("INFO")
 
     if args.command == "init":
-        print(f"Initializing project: {args.name}")
+        exit_code = _handle_init(args)
     elif args.command == "deploy":
-        print(f"Deploying agent from manifest: {args.manifest}")
+        exit_code = _handle_deploy(args)
     elif args.command == "status":
-        print("Checking agent status...")
+        exit_code = _handle_status(args)
     elif args.command == "logs":
-        print(f"Fetching logs for agent: {args.agent_id}")
+        exit_code = _handle_logs(args)
     else:
         parser.print_help()
         sys.exit(1)
+
+    if exit_code:
+        sys.exit(exit_code)
 
 
 if __name__ == "__main__":
