@@ -14,7 +14,13 @@ class Config:
 
     def load(self, path: str) -> None:
         with open(path) as f:
-            self._data = json.load(f)
+            try:
+                self._data = json.load(f)
+            except json.JSONDecodeError as exc:
+                raise ValueError(
+                    f"Failed to parse config file {path} at line {exc.lineno}, "
+                    f"column {exc.colno}: {exc.msg}"
+                ) from exc
 
     def _load_env_overrides(self) -> None:
         prefix = "AO_"

@@ -10,6 +10,18 @@ class TestConfig:
         assert config.get("app.name") == "test"
         assert config.get("app.port") == 8080
 
+    def test_load_config_reports_json_error_with_path_context(self, tmp_path):
+        config_file = tmp_path / "broken.json"
+        config_file.write_text('{"app": {"name": "test",}\\n')
+
+        with pytest.raises(ValueError) as exc_info:
+            Config(str(config_file))
+
+        message = str(exc_info.value)
+        assert f"Failed to parse config file {config_file}" in message
+        assert "line 1" in message
+        assert "column" in message
+
     def test_default_value(self):
         config = Config()
         assert config.get("nonexistent.key", "default") == "default"
