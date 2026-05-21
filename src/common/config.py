@@ -29,7 +29,12 @@ class Config:
         for part in parts[:-1]:
             if part not in current:
                 current[part] = {}
+            elif not isinstance(current[part], dict):
+                raise ValueError(f"Cannot replace scalar config value at {part} with nested branch")
             current = current[part]
+
+        if isinstance(current.get(parts[-1]), dict) and not isinstance(value, dict):
+            raise ValueError(f"Cannot replace config branch {key} with scalar value")
         current[parts[-1]] = value
 
     def get(self, key: str, default: Any = None) -> Any:

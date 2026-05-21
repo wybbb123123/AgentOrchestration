@@ -10,6 +10,21 @@ class TestConfig:
         assert config.get("app.name") == "test"
         assert config.get("app.port") == 8080
 
+    def test_env_override_cannot_replace_config_branch_with_scalar(self, tmp_path, monkeypatch):
+        config_file = tmp_path / "config.json"
+        config_file.write_text('{"app": {"name": "test", "port": 8080}}')
+        monkeypatch.setenv("AO_APP", "disabled")
+
+        with pytest.raises(ValueError, match="Cannot replace config branch app with scalar value"):
+            Config(str(config_file))
+
+    def test_nested_set_cannot_replace_scalar_with_branch(self):
+        config = Config()
+        config.set("app", "disabled")
+
+        with pytest.raises(ValueError, match="Cannot replace scalar config value at app with nested branch"):
+            config.set("app.port", 8080)
+
     def test_default_value(self):
         config = Config()
         assert config.get("nonexistent.key", "default") == "default"
