@@ -32,6 +32,26 @@ class TestConfig:
         assert data["key1"] == "value1"
         assert data["key2"] == "value2"
 
+    def test_numeric_env_overrides_are_coerced(self, monkeypatch):
+        monkeypatch.setenv("AO_APP_PORT", "8080")
+        monkeypatch.setenv("AO_RETRY_BACKOFF", "0.25")
+        monkeypatch.setenv("AO_RATE_LIMIT", "1e3")
+
+        config = Config()
+
+        assert config.get("app.port") == 8080
+        assert isinstance(config.get("app.port"), int)
+        assert config.get("retry.backoff") == 0.25
+        assert isinstance(config.get("retry.backoff"), float)
+        assert config.get("rate.limit") == 1000.0
+
+    def test_non_numeric_env_overrides_remain_strings(self, monkeypatch):
+        monkeypatch.setenv("AO_APP_NAME", "worker-01")
+
+        config = Config()
+
+        assert config.get("app.name") == "worker-01"
+
 # 2019-02-01T18:58:35 update
 
 # 2019-07-31T13:45:15 update
