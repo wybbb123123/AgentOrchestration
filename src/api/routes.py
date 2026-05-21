@@ -1,5 +1,8 @@
 """API route definitions."""
 
+import ipaddress
+from urllib.parse import urlparse
+
 from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Dict, Optional
 
@@ -7,6 +10,52 @@ from src.agent import AgentRegistry, AgentStatus
 
 router = APIRouter()
 registry = AgentRegistry()
+
+
+def _validate_callback_url(callback_url: str) -> None:
+    parsed = urlparse(callback_url)
+    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+        raise HTTPException(status_code=400, detail="Unsafe callback URL")
+
+    host = parsed.hostname
+    if not host:
+        raise HTTPException(status_code=400, detail="Unsafe callback URL")
+
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        if host.lower() == "localhost" or "." not in host:
+            raise HTTPException(status_code=400, detail="Unsafe callback URL")
+        return
+
+    if (
+        address.is_private
+        or address.is_loopback
+        or address.is_link_local
+        or address.is_multicast
+        or address.is_reserved
+        or address.is_unspecified
+    ):
+        raise HTTPException(status_code=400, detail="Unsafe callback URL")
+
+
+def _validate_callback_urls(config: Optional[Dict]) -> None:
+    if not config:
+        return
+
+    callback_urls = []
+    if "callback_url" in config:
+        callback_urls.append(config["callback_url"])
+    if "callback_urls" in config:
+        configured_urls = config["callback_urls"]
+        if not isinstance(configured_urls, list):
+            raise HTTPException(status_code=400, detail="Unsafe callback URL")
+        callback_urls.extend(configured_urls)
+
+    for callback_url in callback_urls:
+        if not isinstance(callback_url, str):
+            raise HTTPException(status_code=400, detail="Unsafe callback URL")
+        _validate_callback_url(callback_url)
 
 
 @router.get("/agents")
@@ -17,6 +66,7 @@ async def list_agents(status: Optional[str] = None, group: Optional[str] = None)
 
 @router.post("/agents")
 async def register_agent(name: str, agent_type: str, config: Optional[Dict] = None):
+    _validate_callback_urls(config)
     agent_id = registry.register(name, agent_type, config)
     return {"agent_id": agent_id, "status": "registered"}
 
